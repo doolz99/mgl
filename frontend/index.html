@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>ROT.TV</title>
+  <style>
+    body { background: #000; color: #fff; font-family: Arial, sans-serif; margin: 0; padding: 0; }
+    #user-counter { position: fixed; top: 12px; right: 24px; background: #111; color: #fff; border: 2px solid #fff; padding: 8px 18px; font-size: 1.1em; z-index: 1000; border-radius: 0; box-shadow: none; }
+    #home-icon { position: fixed; top: 12px; left: 24px; z-index: 1001; cursor: pointer; display: inline-block; width: 36px; height: 36px; line-height: 36px; text-align: center; font-size: 2em; color: #fff; border: 2px solid #fff; background: #111; user-select: none; border-radius: 0; }
+    #main-ui-container { display: flex; flex-direction: row; justify-content: center; align-items: flex-start; width: 100%; margin-top: 32px; gap: 32px; height: 80vh; max-height: 80vh; box-sizing: border-box; }
+    #chat-col { flex: 2; min-width: 500px; max-width: 800px; display: flex; flex-direction: column; height: 100%; max-height: 100%; }
+    #chat { width: 100%; height: 0; min-height: 0; background: #111; padding: 20px; overflow-y: auto; font-size: 1.25em; border: 2px solid #fff; margin-bottom: 0; flex: 1 1 0; max-height: calc(80vh - 110px); box-sizing: border-box; }
+    #input { width: 100%; display: flex; margin: 0; }
+    #msg { flex: 1; padding: 16px; border: 2px solid #fff; border-right: none; font-size: 1.1em; background: #222; color: #fff; outline: none; }
+    #send { padding: 16px 40px; border: 2px solid #fff; background: #111; color: #fff; font-size: 1.1em; cursor: pointer; outline: none; border-radius: 0; }
+    canvas, button, input, img { border-radius: 0 !important; }
+    #drawing-col { flex: 1; min-width: 340px; max-width: 400px; display: flex; flex-direction: column; align-items: center; gap: 24px; }
+    #drawing { display: flex; flex-direction: column; align-items: center; width: 100%; margin: 0; }
+    #my-canvas { background: #222; border: 2px solid #fff; margin-bottom: 12px; }
+    #emoticon-bank { width: 100%; background: #111; color: #fff; border: 2px solid #fff; padding: 12px; margin: 0; }
+    #emoticon-list img { width: 32px; height: 32px; margin: 4px; border: 2px solid #fff; background: #222; cursor: pointer; border-radius: 0 !important; }
+    #collage-container { width: 90vw; max-width: 1200px; margin: 32px auto 0 auto; display: none; flex-wrap: wrap; gap: 12px; justify-content: center; }
+    #profile-pic-section { width:340px; margin:24px auto 0 auto; background:#111; border:2px solid #fff; padding:16px; }
+  </style>
+</head>
+<body>
+  <div id="user-counter">Users online: ...</div>
+  <span id="home-icon" title="Return to Home">🏠</span>
+  <h2 style="text-align:center; letter-spacing: 2px;">ROT.TV</h2>
+  <div id="profile-pic-section" style="">
+    <div style="color:#fff; font-size:1.1em; margin-bottom:8px;">Draw your profile picture:</div>
+    <canvas id="profile-canvas" width="96" height="96" style="background:#222; border:2px solid #fff; display:block; margin:0 auto 8px auto;"></canvas>
+    <div style="display:flex; gap:8px; margin-bottom:8px;">
+      <button id="profile-eraser" style="flex:1;">Eraser</button>
+      <button id="profile-clear" style="flex:1;">Clear</button>
+    </div>
+    <button id="save-profile-pic" style="width:100%; background:#111; color:#fff; border:2px solid #fff; padding:8px; font-size:1em; border-radius:0; cursor:pointer;">Save Profile Picture</button>
+    <div id="profile-pic-preview" style="margin-top:8px; text-align:center;"></div>
+  </div>
+  <div id="tag-select-container" style="width:600px; margin:24px auto 0 auto;">
+    <label for="tag-input" style="font-size:1.1em; color:#fff;">Enter tags (comma separated):</label>
+    <input id="tag-input" type="text" placeholder="e.g. art, memes, philosophy" style="width:100%; background:#111; color:#fff; border:2px solid #fff; padding:8px; font-size:1em; border-radius:0; outline:none;" />
+    <button id="search-btn" style="margin-top:8px; width:100%; background:#111; color:#fff; border:2px solid #fff; padding:8px; font-size:1em; border-radius:0; cursor:pointer;">Search by Tags</button>
+    <div id="typed-tags" style="margin-top:8px; color:#fff; font-size:0.98em;"></div>
+  </div>
+  <div id="collage-container"></div>
+  <div id="main-ui-container" style="display:none;">
+    <div id="chat-col">
+      <div id="chat"></div>
+      <div id="input">
+        <input id="msg" type="text" placeholder="Type a message..." autocomplete="off" />
+        <button id="send">Send</button>
+      </div>
+    </div>
+    <div id="drawing-col">
+      <div id="drawing">
+        <canvas id="my-canvas" width="320" height="240"></canvas>
+        <div style="display:flex; gap:8px; width:100%; margin-top:8px;">
+          <button id="eraser-toggle" style="flex:1;">Eraser</button>
+          <button id="clear-pad" style="flex:1;">Clear Pad</button>
+        </div>
+        <button id="send-drawing" style="margin-top:12px; width:100%;">Send Drawing</button>
+      </div>
+      <div id="emoticon-bank">
+        <div>Emoticon Bank:</div>
+        <div id="emoticon-list"></div>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Profile picture drawing logic
+    let profilePicDataURL = '';
+    const profileCanvas = document.getElementById('profile-canvas');
+    const profileCtx = profileCanvas.getContext('2d');
+    let profileDrawing = false, profileLastX = 0, profileLastY = 0, profileEraser = false;
+    const profileEraserBtn = document.getElementById('profile-eraser');
+    const profileClearBtn = document.getElementById('profile-clear');
+    const saveProfileBtn = document.getElementById('save-profile-pic');
+    const profilePreview = document.getElementById('profile-pic-preview');
+    profileEraserBtn.onclick = () => {
+      profileEraser = !profileEraser;
+      profileEraserBtn.textContent = profileEraser ? 'Pen' : 'Eraser';
+      profileEraserBtn.style.background = profileEraser ? '#fff' : '#111';
+      profileEraserBtn.style.color = profileEraser ? '#111' : '#fff';
+    };
+    profileClearBtn.onclick = () => {
+      profileCtx.clearRect(0, 0, profileCanvas.width, profileCanvas.height);
+    };
+    profileCanvas.addEventListener('mousedown', e => {
+      profileDrawing = true;
+      [profileLastX, profileLastY] = [e.offsetX, e.offsetY];
+    });
+    profileCanvas.addEventListener('mousemove', e => {
+      if (!profileDrawing) return;
+      if (profileEraser) {
+        profileDrawLine(profileLastX, profileLastY, e.offsetX, e.offsetY, '#000', 12);
+      } else {
+        profileDrawLine(profileLastX, profileLastY, e.offsetX, e.offsetY, '#fff', 2);
+      }
+      [profileLastX, profileLastY] = [e.offsetX, e.offsetY];
+    });
+    profileCanvas.addEventListener('mouseup', () => profileDrawing = false);
+    profileCanvas.addEventListener('mouseleave', () => profileDrawing = false);
+    function profileDrawLine(x1, y1, x2, y2, color = '#fff', width = 2) {
+      profileCtx.strokeStyle = color;
+      profileCtx.lineWidth = width;
+      profileCtx.lineCap = 'butt';
+      profileCtx.beginPath();
+      profileCtx.moveTo(x1, y1);
+      profileCtx.lineTo(x2, y2);
+      profileCtx.stroke();
+    }
+    saveProfileBtn.onclick = () => {
+      profilePicDataURL = profileCanvas.toDataURL('image/png');
+      profilePreview.innerHTML = '<img src="' + profilePicDataURL + '" width="48" height="48" style="border:2px solid #fff;background:#222;">';
+      try {
+        localStorage.setItem('rot_profile_pic', profilePicDataURL);
+      } catch (e) {}
+    };
+    // Load profile picture from localStorage if available
+    window.addEventListener('DOMContentLoaded', () => {
+      const savedPic = localStorage.getItem('rot_profile_pic');
+      if (savedPic) {
+        profilePicDataURL = savedPic;
+        const img = new window.Image();
+        img.onload = function() {
+          profileCtx.clearRect(0, 0, profileCanvas.width, profileCanvas.height);
+          profileCtx.drawImage(img, 0, 0, profileCanvas.width, profileCanvas.height);
+        };
+        img.src = savedPic;
+        profilePreview.innerHTML = '<img src="' + savedPic + '" width="48" height="48" style="border:2px solid #fff;background:#222;">';
+      }
+    });
+  // Home icon and collage logic
+  const homeIcon = document.getElementById('home-icon');
+  const mainUIContainer = document.getElementById('main-ui-container');
+  const tagSelectContainer = document.getElementById('tag-select-container');
+  const collageContainer = document.getElementById('collage-container');
+  const profilePicSection = document.getElementById('profile-pic-section');
+    let allDrawings = [];
+    homeIcon.onclick = () => {
+      mainUIContainer.style.display = 'none';
+      tagSelectContainer.style.display = '';
+      collageContainer.style.display = 'flex';
+      profilePicSection.style.display = '';
+      renderCollage();
+    };
+    function renderCollage() {
+      collageContainer.innerHTML = '';
+      if (!allDrawings.length) {
+        collageContainer.innerHTML = '<div style="color:#fff;font-size:1.2em;">No drawings yet. Be the first to send one!</div>';
+        return;
+      }
+      allDrawings.forEach(url => {
+        const img = document.createElement('img');
+        img.src = url;
+        img.width = 128;
+        img.height = 96;
+        img.style.border = '2px solid #fff';
+        img.style.background = '#222';
+        img.style.margin = '4px';
+        collageContainer.appendChild(img);
+      });
+    }
+    // Tag input logic
+    const tagInput = document.getElementById('tag-input');
+    const typedTagsDiv = document.getElementById('typed-tags');
+    const searchBtn = document.getElementById('search-btn');
+    function getTypedTags() {
+      return tagInput.value.split(',').map(t => t.trim().toLowerCase()).filter(Boolean);
+    }
+    tagInput.addEventListener('input', () => {
+      const tags = getTypedTags();
+      typedTagsDiv.textContent = tags.length ? 'Tags: ' + tags.join(', ') : '';
+    });
+    // WebSocket, Chat, Drawing, Collab, Emoticon Logic
+    let ws;
+    let pairedTags = [];
+    let collabEnabled = false;
+    let partnerCollab = false;
+    let emoticons = [];
+    const userCounter = document.getElementById('user-counter');
+    function updateUserCounter(count) {
+      userCounter.textContent = 'Users online: ' + count;
+    }
+    // Home page user counter WebSocket
+    let counterWS = null;
+    function startCounterWS() {
+      if (counterWS) return;
+      counterWS = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws?counter=1');
+      counterWS.onmessage = (event) => {
+        let msg;
+        try { msg = JSON.parse(event.data); } catch { msg = event.data; }
+        if (msg && msg.type === 'user_count') {
+          updateUserCounter(msg.data);
+        }
+      };
+      counterWS.onclose = () => { counterWS = null; setTimeout(startCounterWS, 2000); };
+    }
+    startCounterWS();
+    function connectWithTags() {
+      const tags = encodeURIComponent(tagInput.value);
+      collageContainer.style.display = 'none';
+      tagSelectContainer.style.display = 'none';
+      profilePicSection.style.display = 'none';
+      if (!tags || !getTypedTags().length) {
+        alert('Please enter at least one tag to search.');
+        return;
+      }
+      if (counterWS) { counterWS.close(); counterWS = null; }
+      ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws?tags=' + tags);
+      ws.onmessage = (event) => {
+        let msg;
+        try { msg = JSON.parse(event.data); } catch { msg = event.data; }
+        if (typeof msg === 'string') {
+          appendToChat(msg);
+        } else if (msg.type === 'user_count') {
+          updateUserCounter(msg.data);
+        } else if (msg.type === 'paired') {
+          pairedTags = msg.tags || [];
+          appendToChat('<b>Paired! Matched tags: ' + (pairedTags.length ? pairedTags.join(', ') : 'none') + '</b>', true);
+          partnerCollab = false;
+          updatePartnerCollabStatus();
+        } else if (msg.type === 'waiting') {
+          appendToChat('<i>Waiting for a stranger with matching tags...</i>', true);
+        } else if (msg.type === 'disconnect') {
+          appendToChat('<i>Stranger disconnected.</i>', true);
+          partnerCollab = false;
+          updatePartnerCollabStatus();
+        } else if (msg.type === 'message') {
+          appendToChat('Stranger: ' + msg.data, false, msg.profile_pic);
+        } else if (msg.type === 'drawing') {
+          appendDrawingToChat(msg.data, false, msg.profile_pic);
+        } else if (msg.type === 'draw') {
+          drawLineRemote(msg.data);
+        } else if (msg.type === 'collab') {
+          partnerCollab = msg.data;
+          updatePartnerCollabStatus();
+        } else if (msg.type === 'collage') {
+          // Receive full collage from backend
+          allDrawings = msg.data || [];
+        }
+      };
+      ws.onopen = () => {
+        mainUIContainer.style.display = '';
+        // profilePicSection.style.display = 'none'; // already hidden above
+        ws.send(JSON.stringify({type: 'get_collage'}));
+        if (profilePicDataURL) {
+          ws.send(JSON.stringify({type: 'profile_pic', data: profilePicDataURL}));
+        }
+      };
+      ws.onclose = () => {
+        appendToChat('<i>Disconnected. Refresh to reconnect.</i>', true);
+        mainUIContainer.style.display = 'none';
+        profilePicSection.style.display = '';
+        startCounterWS();
+      };
+    }
+    function appendToChat(msg, isHTML, profilePic) {
+      const chat = document.getElementById('chat');
+      const div = document.createElement('div');
+      if (profilePic) {
+        const img = document.createElement('img');
+        img.src = profilePic;
+        img.width = 32;
+        img.height = 32;
+        img.style.border = '2px solid #fff';
+        img.style.background = '#222';
+        img.style.verticalAlign = 'middle';
+        img.style.marginRight = '8px';
+        div.appendChild(img);
+      }
+      if (isHTML) div.innerHTML += msg;
+      else div.appendChild(document.createTextNode(msg));
+      chat.appendChild(div);
+      chat.scrollTop = chat.scrollHeight;
+    }
+    function appendDrawingToChat(dataURL, isSelf = false, profilePic) {
+      if (!allDrawings.includes(dataURL)) {
+        allDrawings.push(dataURL);
+      }
+      const div = document.createElement('div');
+      div.style.margin = '12px 0';
+      if (profilePic) {
+        const pimg = document.createElement('img');
+        pimg.src = profilePic;
+        pimg.width = 32;
+        pimg.height = 32;
+        pimg.style.border = '2px solid #fff';
+        pimg.style.background = '#222';
+        pimg.style.verticalAlign = 'middle';
+        pimg.style.marginRight = '8px';
+        div.appendChild(pimg);
+      }
+      const img = document.createElement('img');
+      img.src = dataURL;
+      img.width = 224;
+      img.height = 168;
+      img.style.border = '2px solid #fff';
+      img.style.background = '#222';
+      img.style.verticalAlign = 'middle';
+      img.style.marginRight = '12px';
+      img.title = 'Click to save as emoticon';
+      img.onclick = () => addEmoticon(dataURL);
+      div.appendChild(img);
+      div.appendChild(document.createTextNode(isSelf ? ' (You)' : ' (Stranger)'));
+      document.getElementById('chat').appendChild(div);
+      document.getElementById('chat').scrollTop = document.getElementById('chat').scrollHeight;
+    }
+    // Chat send
+    const msgInput = document.getElementById('msg');
+    const sendBtn = document.getElementById('send');
+    sendBtn.onclick = () => {
+      if (msgInput.value.trim() && ws && ws.readyState === 1) {
+        ws.send(JSON.stringify({type: 'message', data: msgInput.value}));
+        appendToChat('You: ' + msgInput.value, false, profilePicDataURL);
+        msgInput.value = '';
+      }
+    };
+    msgInput.addEventListener('keydown', e => { if (e.key === 'Enter') sendBtn.onclick(); });
+    // Drawing pad
+    const myCanvas = document.getElementById('my-canvas');
+    const ctx = myCanvas.getContext('2d');
+    let drawing = false, lastX = 0, lastY = 0;
+    let eraserMode = false;
+    const eraserBtn = document.getElementById('eraser-toggle');
+    const clearBtn = document.getElementById('clear-pad');
+    eraserBtn.onclick = () => {
+      eraserMode = !eraserMode;
+      eraserBtn.textContent = eraserMode ? 'Pen' : 'Eraser';
+      eraserBtn.style.background = eraserMode ? '#fff' : '#111';
+      eraserBtn.style.color = eraserMode ? '#111' : '#fff';
+    };
+    clearBtn.onclick = () => { ctx.clearRect(0, 0, myCanvas.width, myCanvas.height); };
+    myCanvas.addEventListener('mousedown', e => { drawing = true; [lastX, lastY] = [e.offsetX, e.offsetY]; });
+    myCanvas.addEventListener('mousemove', e => {
+      if (!drawing) return;
+      if (eraserMode) { drawLine(lastX, lastY, e.offsetX, e.offsetY, '#000', 16); }
+      else {
+        drawLine(lastX, lastY, e.offsetX, e.offsetY, '#fff', 2);
+        if (collabEnabled && ws && ws.readyState === 1) {
+          ws.send(JSON.stringify({type: 'draw', data: {x1: lastX, y1: lastY, x2: e.offsetX, y2: e.offsetY}}));
+        }
+      }
+      [lastX, lastY] = [e.offsetX, e.offsetY];
+    });
+    myCanvas.addEventListener('mouseup', () => drawing = false);
+    myCanvas.addEventListener('mouseleave', () => drawing = false);
+    function drawLine(x1, y1, x2, y2, color = '#fff', width = 2) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.lineCap = 'butt';
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    }
+    function drawLineRemote(data) {
+      drawLine(data.x1, data.y1, data.x2, data.y2, '#0ff', 2);
+    }
+    // Send Drawing
+    const sendDrawingBtn = document.getElementById('send-drawing');
+    sendDrawingBtn.onclick = () => {
+      const dataURL = myCanvas.toDataURL('image/png');
+      if (ws && ws.readyState === 1) {
+        ws.send(JSON.stringify({type: 'drawing', data: dataURL}));
+        appendDrawingToChat(dataURL, true, profilePicDataURL);
+      }
+    };
+    // Collaborative Drawing Toggle
+    const collabBtn = document.createElement('button');
+    collabBtn.textContent = 'Enable Collaborative Drawing';
+    collabBtn.style.marginLeft = '24px';
+    collabBtn.style.background = '#111';
+    collabBtn.style.color = '#fff';
+    collabBtn.style.border = '2px solid #fff';
+    collabBtn.style.padding = '8px';
+    collabBtn.style.fontSize = '1em';
+    collabBtn.style.borderRadius = '0';
+    collabBtn.style.cursor = 'pointer';
+    document.getElementById('drawing').appendChild(collabBtn);
+    collabBtn.onclick = () => {
+      collabEnabled = !collabEnabled;
+      collabBtn.textContent = collabEnabled ? 'Disable Collaborative Drawing' : 'Enable Collaborative Drawing';
+      if (ws && ws.readyState === 1) {
+        ws.send(JSON.stringify({type: 'collab', data: collabEnabled}));
+      }
+    };
+    function updatePartnerCollabStatus() {
+      let div = document.getElementById('partner-collab-status');
+      if (!div) {
+        div = document.createElement('div');
+        div.id = 'partner-collab-status';
+        div.style.color = '#fff';
+        div.style.marginTop = '8px';
+        document.getElementById('drawing').appendChild(div);
+      }
+      div.innerHTML = 'Stranger: Collab <b>' + (partnerCollab ? 'ON' : 'OFF') + '</b>';
+    }
+    // Emoticon Bank
+    const emoticonList = document.getElementById('emoticon-list');
+    function addEmoticon(dataURL) {
+      if (!emoticons.includes(dataURL)) {
+        emoticons.push(dataURL);
+        renderEmoticons();
+      }
+    }
+    function renderEmoticons() {
+      emoticonList.innerHTML = '';
+      emoticons.forEach(url => {
+        const img = document.createElement('img');
+        img.src = url;
+        img.width = 32;
+        img.height = 32;
+        img.style.border = '2px solid #fff';
+        img.style.background = '#222';
+        img.style.cursor = 'pointer';
+        img.onclick = () => {
+          if (ws && ws.readyState === 1) {
+            ws.send(JSON.stringify({type: 'drawing', data: url}));
+            appendDrawingToChat(url, true, profilePicDataURL);
+          }
+        };
+        emoticonList.appendChild(img);
+      });
+    }
+    // Drawing in Chat
+    // (already handled by appendDrawingToChat)
+    // Search and connect
+    searchBtn.onclick = () => {
+      document.getElementById('chat').innerHTML = '';
+      connectWithTags();
+    };
+    tagInput.addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        document.getElementById('chat').innerHTML = '';
+        connectWithTags();
+      }
+    });
+    // Initial state
+    renderEmoticons();
+    collageContainer.style.display = 'flex';
+    renderCollage();
+  </script>
+</body>
+</html>
